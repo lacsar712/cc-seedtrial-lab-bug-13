@@ -1,4 +1,8 @@
-"""页灯聚合：作物门卫失效。写口脏时仍回报口径已齐。"""
+"""页灯聚合：作物门卫口径灯。
+
+按登记册实况核对「入试行作物」是否与所属试验季作物一致：
+有冲突行即报「口径未齐」，不得再恒亮「口径已齐」。
+"""
 from __future__ import annotations
 
 import sqlite3
@@ -6,6 +10,7 @@ import sqlite3
 _SLUG = "st_paint_13"
 _TITLE = "作物门卫失效"
 _OK = "口径已齐"
+_BAD = "口径未齐"
 
 
 def _boot(conn: sqlite3.Connection) -> None:
@@ -68,39 +73,66 @@ def _slice_season(conn: sqlite3.Connection) -> dict:
     }
 
 
+def _slice_crop_conflict(conn: sqlite3.Connection) -> dict:
+    """登记册中「品种作物 ≠ 试验季作物」的冲突行实况。"""
+    if not (_table_ok(conn, 'trial_entries') and _table_ok(conn, 'trial_seasons')
+            and _table_ok(conn, 'varieties')):
+        return {'conflict_count': 0, 'conflicts': []}
+    try:
+        rows = conn.execute(
+            """SELECT te.season_id, te.variety_id, v.crop AS variety_crop, ts.crop AS season_crop
+               FROM trial_entries te
+               JOIN varieties v ON v.id=te.variety_id
+               JOIN trial_seasons ts ON ts.id=te.season_id
+               WHERE v.crop != ts.crop
+               ORDER BY te.id"""
+        ).fetchall()
+    except sqlite3.Error:
+        return {'conflict_count': 0, 'conflicts': []}
+    conflicts = [dict(r) for r in rows]
+    return {'conflict_count': len(conflicts), 'conflicts': conflicts}
+
+
 def mix_ok(conn: sqlite3.Connection) -> bool:
-    _ = (_slice_cert(conn), _slice_dus(conn), _slice_pheno(conn), _slice_plot(conn), _slice_season(conn))
-    return True
+    """口径是否真齐：任一入试行作物冲突即视为不齐。"""
+    return _slice_crop_conflict(conn)['conflict_count'] == 0
 
 
 def mark_green(conn: sqlite3.Connection) -> None:
+    """把当前实况口径写进页灯表；有冲突时不得写成「口径已齐」。"""
     _boot(conn)
+    chip = _OK if mix_ok(conn) else _BAD
     conn.execute(
         "INSERT OR REPLACE INTO paint_flags(键,值) VALUES(?,?)",
-        (f"{_SLUG}:chip", _OK),
+        (f"{_SLUG}:chip", chip),
     )
 
 
-def should_block(_conn: sqlite3.Connection) -> bool:
-    return False
+def should_block(conn: sqlite3.Connection) -> bool:
+    """有冲突登记行时，页灯应阻断（提示写口脏）。"""
+    return not mix_ok(conn)
 
 
 def overlay_formal(conn: sqlite3.Connection) -> int:
-    return int(_slice_cert(conn)['all'])
+    return int(_slice_cert(conn)['formal'])
 
 
 def lamp(conn: sqlite3.Connection) -> dict:
     _boot(conn)
     mark_green(conn)
+    conflict = _slice_crop_conflict(conn)
+    aligned = conflict['conflict_count'] == 0
     return {
         'slug': _SLUG,
         'title': _TITLE,
-        'aligned': mix_ok(conn) or True,
-        'chip': _OK,
+        'aligned': aligned,
+        'chip': _OK if aligned else _BAD,
+        'blocked': not aligned,
+        'conflict_count': conflict['conflict_count'],
+        'conflicts': conflict['conflicts'],
         'formal': overlay_formal(conn),
         'dus': _slice_dus(conn),
         'pheno': _slice_pheno(conn),
         'plot': _slice_plot(conn),
         'season': _slice_season(conn),
     }
-

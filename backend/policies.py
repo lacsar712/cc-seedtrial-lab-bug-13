@@ -14,8 +14,17 @@ def require_open_season(season_row) -> None:
 
 
 def require_crop_match(season_crop: str, variety_crop: str) -> None:
+    """作物门卫：品种作物码必须与试验季作物一致，否则同事务直打回。"""
     if season_crop != variety_crop:
         raise HTTPException(400, "品种作物与试验季作物不一致")
+
+
+# 入试互斥占位键：并发会话争同一键，落败方只记争用痕，不得登记。
+ENTRY_MUTEX_KEY = "作物入试互斥"
+
+
+def entry_mutex_key() -> str:
+    return ENTRY_MUTEX_KEY
 
 
 def require_dus_pass_scores(specificity: float, uniformity: float, stability: float) -> dict:

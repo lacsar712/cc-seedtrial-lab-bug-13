@@ -28,9 +28,12 @@ def sha_password(pw: str) -> str:
 
 def connect() -> sqlite3.Connection:
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(DB_PATH, check_same_thread=False)
+    conn = sqlite3.connect(DB_PATH, timeout=15, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys=ON")
+    # 入试口并发写：busy_timeout 让写方排队等锁，而不是立刻报 database is locked。
+    # WAL 已在 init_db 一次性置入库头，这里不再逐连接切换（切换本身会抢锁）。
+    conn.execute("PRAGMA busy_timeout=15000")
     return conn
 
 
@@ -179,6 +182,11 @@ def init_db(force: bool = False) -> None:
     if force and DB_PATH.exists():
         DB_PATH.unlink()
     with connect() as conn:
+        # WAL 是持久化到库头的设置，一次即可；后续连接只继承，不再切换。
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")
+        except sqlite3.OperationalError:
+            pass
         conn.executescript(SCHEMA)
         if conn.execute("SELECT COUNT(*) c FROM users").fetchone()["c"] == 0:
             _seed(conn)

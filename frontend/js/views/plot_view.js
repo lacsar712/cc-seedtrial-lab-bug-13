@@ -6,12 +6,17 @@ export const plotView = `
     <button class="btn" @click="loadPlots">刷新小区</button>
   </div>
   <table class="data-table stripe">
-    <thead><tr><th>小区</th><th>品种</th><th>重复</th><th>角色</th><th>面积㎡</th></tr></thead>
+    <thead><tr><th>小区</th><th>品种</th><th>重复</th><th>角色</th><th>面积㎡</th><th>作物核对</th></tr></thead>
     <tbody>
       <tr v-for="p in plots" :key="p.id">
         <td>{{ p.plot_code }}</td><td>{{ p.variety_name }} <span class="muted">{{ p.variety_code }}</span></td>
         <td class="num">{{ p.replicate_no }}</td><td><span class="pill">{{ p.plot_role }}</span></td>
         <td class="num">{{ p.area_m2 }}</td>
+        <td>
+          <span class="pill" :class="p.crop_conflict ? 'bad' : 'ok'">
+            {{ p.crop_conflict ? '作物不一致' : '一致' }}
+          </span>
+        </td>
       </tr>
     </tbody>
   </table>

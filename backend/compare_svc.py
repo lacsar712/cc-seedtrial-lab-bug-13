@@ -6,7 +6,7 @@ from pydantic import BaseModel
 
 from auth import AuthHeader, require_user
 from db import connect
-from policies import summarize_replicate_spread
+from policies import require_crop_match, summarize_replicate_spread
 from variety_math import blend_pillar_hints, specificity_proxy, stability_proxy, uniformity_proxy
 
 router = APIRouter(tags=["compare"])
@@ -43,6 +43,8 @@ def compare_to_check(season_id: int, variety_id: int, authorization: AuthHeader)
         cand = conn.execute("SELECT * FROM varieties WHERE id=?", (variety_id,)).fetchone()
         if not cand:
             raise HTTPException(404, "品种不存在")
+        # 对照差异服务门卫：跨作物品种不得当本季候选算差异。
+        require_crop_match(season["crop"], cand["crop"])
         check = conn.execute(
             """SELECT v.* FROM trial_entries te
                JOIN varieties v ON v.id=te.variety_id

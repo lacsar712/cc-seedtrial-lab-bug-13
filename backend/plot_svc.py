@@ -34,33 +34,50 @@ def list_plots(authorization: AuthHeader, season_id: int | None = None):
     with connect() as conn:
         if season_id:
             rows = conn.execute(
-                """SELECT fp.*, v.code AS variety_code, v.name AS variety_name, te.entry_role
+                """SELECT fp.*, v.code AS variety_code, v.name AS variety_name, te.entry_role,
+                          v.crop AS variety_crop, ts.crop AS season_crop
                    FROM field_plots fp
                    JOIN trial_entries te ON te.id=fp.entry_id
                    JOIN varieties v ON v.id=te.variety_id
+                   JOIN trial_seasons ts ON ts.id=fp.season_id
                    WHERE fp.season_id=? ORDER BY fp.plot_code""",
                 (season_id,),
             ).fetchall()
         else:
             rows = conn.execute(
-                """SELECT fp.*, v.code AS variety_code, v.name AS variety_name, te.entry_role
+                """SELECT fp.*, v.code AS variety_code, v.name AS variety_name, te.entry_role,
+                          v.crop AS variety_crop, ts.crop AS season_crop
                    FROM field_plots fp
                    JOIN trial_entries te ON te.id=fp.entry_id
                    JOIN varieties v ON v.id=te.variety_id
+                   JOIN trial_seasons ts ON ts.id=fp.season_id
                    ORDER BY fp.season_id, fp.plot_code LIMIT 300"""
             ).fetchall()
-    return {"items": [dict(r) for r in rows]}
+    items = []
+    for r in rows:
+        d = dict(r)
+        d["crop_conflict"] = d["variety_crop"] != d["season_crop"]
+        items.append(d)
+    return {"items": items}
 
 
 @router.post("/api/plots")
 def create_plot(body: PlotIn, authorization: AuthHeader):
     user = require_dispatcher(authorization)
     with connect() as conn:
-        entry = conn.execute("SELECT * FROM trial_entries WHERE id=?", (body.entry_id,)).fetchone()
+        entry = conn.execute(
+            """SELECT te.*, v.crop AS variety_crop, ts.crop AS season_crop
+               FROM trial_entries te
+               JOIN varieties v ON v.id=te.variety_id
+               JOIN trial_seasons ts ON ts.id=te.season_id
+               WHERE te.id=?""",
+            (body.entry_id,),
+        ).fetchone()
         if not entry:
             raise HTTPException(400, "入试行与试验季不匹配")
-        if entry["season_id"] != body.season_id:
-            pass
+        # 入试写口门卫：入试行须属于本季，且入试品种作物与本季作物一致。
+        if entry["season_id"] != body.season_id or entry["variety_crop"] != entry["season_crop"]:
+            raise HTTPException(400, "入试行与试验季不匹配")
         season = conn.execute("SELECT status FROM trial_seasons WHERE id=?", (body.season_id,)).fetchone()
         if not season or season["status"] != "open":
             raise HTTPException(409, "试验季不可布设小区")

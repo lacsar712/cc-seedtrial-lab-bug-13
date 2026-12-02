@@ -37,6 +37,7 @@ createApp({
     const history = ref([]);
     const seasonBoard = ref(null);
     const selectedSeason = ref(null);
+    const eligibleVarieties = ref([]);
     const molabInfo = ref({});
     const weatherInfo = ref({});
     const stubMsg = ref("");
@@ -90,6 +91,7 @@ createApp({
       molabInfo.value = await api.get("/api/stubs/molecular_lab/");
       weatherInfo.value = await api.get("/api/stubs/weather_station/");
       if (selectedSeason.value) await loadSeasonBoard();
+      await loadEligible();
       if (!dusForm.value.season_id && selectedSeason.value) dusForm.value.season_id = selectedSeason.value;
       if (!certForm.value.season_id && selectedSeason.value) certForm.value.season_id = selectedSeason.value;
       if (!dusForm.value.variety_id && varieties.value.length) dusForm.value.variety_id = varieties.value[0].id;
@@ -112,6 +114,22 @@ createApp({
     async function loadSeasonBoard() {
       if (!selectedSeason.value) return;
       seasonBoard.value = await api.get(`/api/dashboard/season/${selectedSeason.value}`);
+    }
+    async function loadEligible() {
+      if (!selectedSeason.value) return;
+      const r = await api.get(`/api/trials/seasons/${selectedSeason.value}/eligible_varieties`);
+      eligibleVarieties.value = r.items || [];
+    }
+    async function addEntry(varietyId) {
+      try {
+        await api.post("/api/trials/entries", {
+          season_id: selectedSeason.value,
+          variety_id: varietyId,
+          entry_role: "candidate",
+        });
+        flashOk("已入试");
+        await refreshAll();
+      } catch (e) { flashErr(e); }
     }
     async function createSeason() {
       try {
@@ -240,6 +258,7 @@ createApp({
       await loadPlots();
       await loadPheno();
       await loadSeasonBoard();
+      await loadEligible();
       if (tab.value === 10) await loadFieldbook();
     });
 
@@ -256,10 +275,10 @@ createApp({
     return {
       TABS, authed, user, tab, flash, flashErrFlag, canDispatch,
       overview, seasons, varieties, plots, traits, phenotypes, dusList, certificates,
-      locks, audits, history, seasonBoard, selectedSeason, molabInfo, weatherInfo, stubMsg,
+      locks, audits, history, seasonBoard, selectedSeason, eligibleVarieties, molabInfo, weatherInfo, stubMsg,
       lockKey, compareVarietyId, compareResult, matrixRows, coverageRows, fieldbook, readyQueue,
       loginForm, seasonForm, phenoForm, dusForm, certForm,
-      doLogin, logout, refreshAll, loadPlots, loadPheno, loadSeasonBoard, formatMap, formatMeans,
+      doLogin, logout, refreshAll, loadPlots, loadPheno, loadSeasonBoard, loadEligible, addEntry, formatMap, formatMeans,
       createSeason, closeSeason, savePheno, saveDus, sealDus, draftCert, postFormalCert, promoteCert,
       acquireLock, releaseLock, pingMolab, pingWeather, loadCompare, loadMatrix, loadFieldbook, loadReadyQueue,
     };

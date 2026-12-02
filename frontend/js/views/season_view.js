@@ -33,4 +33,27 @@ export const seasonView = `
       </tr>
     </tbody>
   </table>
+  <div class="panel" v-if="selectedSeason && eligibleVarieties.length">
+    <h3>可登记品种核对</h3>
+    <p class="muted">作物与试验季不一致者一律不可入试；本表与服务端入试门卫同源。</p>
+    <table class="data-table stripe">
+      <thead><tr><th>品种</th><th>作物</th><th>状态</th><th></th></tr></thead>
+      <tbody>
+        <tr v-for="v in eligibleVarieties" :key="v.variety_id">
+          <td>{{ v.variety_name }} <span class="muted">{{ v.variety_code }}</span></td>
+          <td>{{ v.crop }}</td>
+          <td>
+            <span class="pill" :class="v.registrable ? 'ok' : 'bad'">
+              {{ v.registrable ? '可登记' : '不可入试' }}
+            </span>
+            <span class="muted" v-if="v.reason"> {{ v.reason }}</span>
+          </td>
+          <td>
+            <button class="btn sm" v-if="canDispatch" :disabled="!v.registrable"
+                    @click="addEntry(v.variety_id)">入试</button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
 </section>`;
